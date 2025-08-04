@@ -1,0 +1,106 @@
+image_to_arff.py 
+# image_to_arff.py 
+from PIL import Image 
+import os 
+# Set image folder and ARFF output file 
+image_folder = "images" 
+output_file = "output.arff" 
+image_width = 250 
+image_height = 350 
+def is_bangla(filename): 
+return "_B" in filename.upper() 
+def image_to_instance(image_path): 
+img = Image.open(image_path).convert("L")  # grayscale 
+img = img.resize((image_width, image_height)) 
+pixels = list(img.getdata()) 
+return pixels 
+def write_arff(): 
+files = [f for f in os.listdir(image_folder) if f.endswith(".jpg")] 
+   if not files: 
+       print("
+
+ No images found in folder:", image_folder) 
+       return 
+  
+   with open(output_file, "w") as f: 
+       # Write ARFF Header 
+       f.write("@RELATION bangla_english\n\n") 
+       for i in range(image_width * image_height): 
+           f.write(f"@ATTRIBUTE pixel{i} NUMERIC\n") 
+       f.write("@ATTRIBUTE class {Bangla,English}\n\n") 
+       f.write("@DATA\n") 
+  
+       # Write Image Data 
+       for file in files: 
+           path = os.path.join(image_folder, file) 
+           pixels = image_to_instance(path) 
+           label = "Bangla" if is_bangla(file) else "English" 
+           pixel_line = ",".join(map(str, pixels)) + "," + label 
+           f.write(pixel_line + "\n") 
+  
+   print("
+
+ ARFF file created successfully:", output_file) 
+  
+if __name__ == "__main__": 
+   write_arff() 
+predict_with_weka.py 
+# predict_with_weka.py 
+import jpype 
+import jpype.imports 
+from jpype.types import * 
+from PIL import Image 
+import os 
+image_width = 250 
+image_height = 350 
+weka_jar = "weka.jar" 
+model_file = "BanglaEnglish.model" 
+def predict_image(filename): 
+if not os.path.exists(filename): 
+print("
+
+ File not found:", filename) 
+return 
+# Launch JVM with weka.jar 
+if not jpype.isJVMStarted(): 
+       jpype.startJVM(classpath=[weka_jar]) 
+  
+   from weka.core.converters import Loader 
+   from weka.core import Attribute, DenseInstance, Instances 
+   from weka.classifiers import Classifier 
+  
+   # Prepare attributes 
+   attributes = [Attribute(f"pixel{i}") for i in range(image_width * 
+image_height)] 
+   class_attr = Attribute("class", ["Bangla", "English"]) 
+   attributes.append(class_attr) 
+  
+   dataset = Instances("TestInstance", attributes, 0) 
+   dataset.class_is_last() 
+  
+   # Read and convert image 
+   img = Image.open(filename).convert("L").resize((image_width, 
+image_height)) 
+   pixels = list(img.getdata()) 
+   pixels.append(0.0)  # dummy class 
+   instance = DenseInstance(1.0, pixels) 
+   dataset.add(instance) 
+  
+   # Load model and predict 
+cls = 
+Classifier(jobject=jpype.java.io.ObjectInputStream(jpype.java.io.Fi
+ leInputStream(model_file)).readObject()) 
+pred_index = int(cls.classify_instance(dataset.get_instance(0))) 
+prediction = dataset.class_attribute.value(pred_index) 
+print(f"
+
+ Prediction for '{filename}': {prediction}") 
+main.py 
+# main.py 
+from predict_with_weka import predict_image 
+def main(): 
+file_name = input("Enter image filename (e.g., G1_B0.jpg): ") 
+image_path = "images/" + file_name 
+predict_image(image_path) 
+if __name__ == "__main__": 
+main()
